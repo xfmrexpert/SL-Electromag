@@ -23,6 +23,12 @@ int main(int argc, char *argv[]) {
         ConfigValidator validator;
         validator.ValidateOrThrow(parser.config);
 
+        // 2.5. Check if axisymmetric and call setaxisymmetry() BEFORE loading mesh
+        std::string model_type = parser.config["simulation"].value("model_type", "planar");
+        if (model_type == "axisymmetric") {
+            setaxisymmetry();
+        }
+
         // 3. Load Mesh
         std::string mesh_path = parser.GetMeshPath();
         mesh mymesh(mesh_path);

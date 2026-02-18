@@ -1,7 +1,7 @@
 {
   "simulation": {
     "type": "magnetostatics",
-    "mesh": "loop.msh",
+    "mesh": "loop_fixed.msh",
     "order": 2,
     "model_type": "axisymmetric",
     "solver_tolerance": 1e-12,

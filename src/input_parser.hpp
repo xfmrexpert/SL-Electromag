@@ -9,22 +9,41 @@
 #include <vector>
 #include <fstream>
 #include <stdexcept>
+#include <filesystem>
 
 using json = nlohmann::json;
+namespace fs = std::filesystem;
 
 class InputParser {
 public:
     json config;
+    std::string config_dir;
 
-    InputParser(const json& j) : config(j) {}
-    InputParser(const std::string& filename) {
+    InputParser(const json& j) : config(j), config_dir(".") {}
+    InputParser(const std::string& filename) : config_dir(".") {
         std::ifstream f(filename);
         if (!f.is_open()) throw std::runtime_error("Cannot open config file: " + filename);
         f >> config;
+
+        // Store directory of config file for relative path resolution
+        fs::path p(filename);
+        config_dir = p.parent_path().string();
+        if (config_dir.empty()) config_dir = ".";
     }
 
     std::string GetMeshPath() const {
-        return config["simulation"].value("mesh", "");
+        std::string mesh_path = config["simulation"].value("mesh", "");
+        if (mesh_path.empty()) return "";
+
+        fs::path p(mesh_path);
+
+        // If path is absolute, use it directly
+        if (p.is_absolute()) {
+            return mesh_path;
+        } else {
+            // Otherwise, make it relative to the config file location
+            return (fs::path(config_dir) / p).string();
+        }
     }
 
     int GetSolverPrintLevel() const {

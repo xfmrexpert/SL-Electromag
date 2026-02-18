@@ -22,10 +22,14 @@ public:
     MagnetostaticSolver(mesh& m, const json& c) : PhysicsSolver(m, c), A("h1") {}
 
     void Setup() override {
-        domain = selectall();
-
+        // Determine solver type from config first
         std::string mode = config["simulation"].value("model_type", "axisymmetric");
         type = (mode == "planar") ? SolverType::Planar : SolverType::Axisymmetric;
+
+        // Note: setaxisymmetry() is called in main.cpp before loading mesh if needed
+        // Do NOT call it here as mesh is already loaded
+
+        domain = selectall();
 
         int order = config["simulation"].value("order", 1);
         A.setorder(domain, order);
@@ -59,19 +63,16 @@ public:
         // Boundary Conditions
         parser.SetupDirichlet(A);
 
-        // Formulation
-        if (type == SolverType::Axisymmetric) {
-            field x("x"); // r coordinate
-            // Axisymmetric magnetostatic weak form for A_phi:
-            // integral( nu * (r * grad(A).grad(tf) + A*tf/r) ) = integral( J * r * tf )
-            magnetostatic += integral(domain, nu * (x * grad(dof(A)) * grad(tf(A)) + dof(A) * tf(A) / x));
-            magnetostatic += integral(domain, -J * x * tf(A));
-        } else {
-            // Planar: -div(nu * grad(A)) = J
-            // Weak form: integral( nu * grad(A).grad(tf) ) = integral( J * tf )
-            magnetostatic += integral(domain, nu * grad(dof(A)) * grad(tf(A)));
-            magnetostatic += integral(domain, -J * tf(A));
-        }
+        // Wrap scalar A field in 3D vector for curl operations
+        // For axisymmetric: A is A_phi (z-component in cylindrical coords)
+        // For planar 2D: A is A_z (z-component in Cartesian coords)
+        expression a = array3x1(0,0,A);
+
+        // Formulation: curl(nu * curl(a)) = J
+        // Strong form: curl(1/mu * curl(a)) = j, where nu = 1/mu
+        // Weak form: integral(nu * curl(a) * curl(tf)) = integral(J * tf)
+        magnetostatic += integral(domain, nu * curl(dof(a)) * curl(tf(a)));
+        magnetostatic += integral(domain, -array3x1(0,0,J) * tf(a));
     }
 
     void Run() override {
@@ -89,27 +90,18 @@ public:
         std::cout << "  A max:     " << A_expr.max(domain, 5)[0] << " Wb/m" << std::endl;
         std::cout << "  A L2 norm: " << norm(A).integrate(domain, 5) << std::endl;
 
-        // Compute B-field statistics
-        expression B_field;
-        if (type == SolverType::Axisymmetric) {
-            // For axisymmetric A_phi (scalar field), B = curl(A_phi * e_phi)
-            // In 2D (r,z) coordinates: B_r = -dA/dz, B_z = (1/r)*d(rA)/dr = dA/dr + A/r
-            field x("x"); // r coordinate
-            expression gradA = grad(A);
-            expression dA_dr = comp(0, gradA);  // dA/dr component
-            expression dA_dz = comp(1, gradA);  // dA/dz component
+        // Compute B-field: B = curl(a) where a = array3x1(0,0,A)
+        // This works for both axisymmetric and planar cases when setaxisymmetry() is called
+        expression a = array3x1(0,0,A);
+        expression b = curl(a);
 
-            expression B_r = -dA_dz;
-            // Protect against division by zero at r=0 axis
-            // Use ifpositive to avoid r=0 singularity
-            expression B_z = dA_dr + ifpositive(x - 1e-10, A/x, 0.0);
+        // Write B-field to file for visualization
+        b.write(domain, "results_magnetostatic_B.pos", order);
 
-            B_field = sqrt(B_r*B_r + B_z*B_z);
-        } else {
-            // For planar A_z (scalar field out of plane), use curl directly
-            // B = curl(A_z * e_z) = curl in xy-plane
-            B_field = norm(curl(A));
-        }
+        // For axisymmetric, curl can have singularities at r=0
+        // Compute B magnitude only in regions away from axis
+        field x("x");
+        expression B_field = ifpositive(x - 1e-10, norm(b), 0.0);
 
         std::cout << "\n=== B-field Statistics ===" << std::endl;
         double B_max_val = B_field.max(domain, 5)[0];
