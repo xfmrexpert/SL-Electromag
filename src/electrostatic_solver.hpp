@@ -50,13 +50,10 @@ public:
         // Boundary Conditions
         parser.SetupDirichlet(v);
 
-        // Formulation
-        if (type == SolverType::Axisymmetric) {
-            field x("x"); // r coordinate
-            elec += integral(domain, 2.0 * getpi() * x * epsilon * grad(dof(v)) * grad(tf(v)));
-        } else {
-            elec += integral(domain, epsilon * grad(dof(v)) * grad(tf(v)));
-        }
+        // Formulation: -div(epsilon * grad(v)) = 0
+        // Weak form: integral(epsilon * grad(v) * grad(tf)) = 0
+        // For axisymmetric: setaxisymmetry() in main.cpp handles the measure automatically
+        elec += integral(domain, epsilon * grad(dof(v)) * grad(tf(v)));
     }
 
     void Run() override {

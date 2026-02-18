@@ -3,7 +3,7 @@
     "type": "magnetoquasistatics",
     "mesh": "eddy_current.msh",
     "order": 2,
-    "axisymmetric": true,
+    "model_type": "axisymmetric",
     "frequency": 60.0,
     "solver_tolerance": 1e-10,
     "solver_max_iter": 3000,

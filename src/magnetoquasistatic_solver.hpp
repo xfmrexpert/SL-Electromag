@@ -71,26 +71,18 @@ public:
         // Boundary Conditions
         parser.SetupDirichlet(A);
 
-        // Formulation
-        if (type == SolverType::Axisymmetric) {
-            field x("x"); // r coordinate
+        // Wrap scalar A field in 3D vector for curl operations
+        // For axisymmetric: A is A_phi (z-component in cylindrical coords)
+        // For planar 2D: A is A_z (z-component in Cartesian coords)
+        expression a = array3x1(0,0,A);
 
-            // Axisymmetric curl-curl + eddy current:
-            // Stiffness: integral( nu * (r * grad(A).grad(tf) + A*tf/r) )
-            // Mass/Eddy: integral( sigma * dt(A) * tf * r )
-            // Source:    integral( J_sin * tf * r )
-            mag += integral(domain, nu * (x * grad(dof(A)) * grad(tf(A)) + dof(A) * tf(A) / x));
-            mag += integral(domain, sigma * dt(dof(A)) * tf(A) * x);
-            mag += integral(domain, -Jsrc * x * tf(A));
-        } else {
-            // Planar:
-            // Stiffness: integral( nu * grad(A).grad(tf) )
-            // Mass/Eddy: integral( sigma * dt(A) * tf )
-            // Source:    integral( J_sin * tf )
-            mag += integral(domain, nu * grad(dof(A)) * grad(tf(A)));
-            mag += integral(domain, sigma * dt(dof(A)) * tf(A));
-            mag += integral(domain, -Jsrc * tf(A));
-        }
+        // Formulation: curl(nu * curl(a)) + sigma * dt(a) = J
+        // Strong form matches superconductor-axisymmetry-2d SparseLizard example
+        // Weak form: integral(nu * curl(a) * curl(tf)) + integral(sigma * dt(a) * tf) = integral(J * tf)
+        // For axisymmetric: setaxisymmetry() in main.cpp handles the measure automatically
+        mag += integral(domain, nu * curl(dof(a)) * curl(tf(a)));
+        mag += integral(domain, sigma * dt(dof(a)) * tf(a));
+        mag += integral(domain, -array3x1(0,0,Jsrc) * tf(a));
     }
 
     void Run() override {
