@@ -100,5 +100,10 @@ public:
     void Save() override {
         int order = config["simulation"].value("order", 1);
         A.write(domain, "results_mqs_A.pos", order);
+
+        std::cout << "\n=== MQS Solution ===" << std::endl;
+        std::cout << "  Solved at frequency: " << frequency << " Hz" << std::endl;
+        std::cout << "  Results written to results_mqs_A.pos" << std::endl;
+        std::cout << "  (Contains sin and cos harmonics)" << std::endl;
     }
 };

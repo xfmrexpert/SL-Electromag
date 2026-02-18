@@ -62,31 +62,8 @@ public:
         // Formulation
         if (type == SolverType::Axisymmetric) {
             field x("x"); // r coordinate
-
-            // For scalar A_phi in axisymmetric:
-            // B_r = -dA/dz, B_z = A/r + dA/dr
-            // Weak form with r weighting:
-            // integral( nu * (dA/dr * dtf/dr + dA/dz * dtf/dz + A*tf/r^2 + dA/dr*tf/r + A/r*dtf/dr) * 2*pi*r )
-            // This can be simplified. The standard axisymmetric weak form for curl-curl in terms of A_phi is:
-            // integral( nu * [ grad(A) . grad(tf) + A*tf/r^2 ] * 2*pi*r - J * tf * 2*pi*r )
-            // But this is the Galerkin form. Alternatively:
-            // Use the identity: for A = A_phi * e_phi,
-            // curl A . curl tf = grad(A).grad(tf) + A*tf/r^2 + (1/r)(A*dtf_dr + tf*dA_dr)
-            // ... This gets complex. Let's use a simpler standard form. 
-            // Standard axisymmetric curl curl weak form for A_phi:
-            // integral( nu * (grad(rA) . grad(r*tf)) / r  - J * tf * r ) ... No.
-            //
-            // In fact, for 2D axisymmetric A_phi, the standard weak form is:
-            // integral( nu * [r * grad(A).grad(tf) + A*tf/r] * 2*pi ) = integral( J * tf * r * 2*pi )
-            // Reference: e.g., Bastos & Sadowski, "Electromagnetic Modeling by FEM"
-            //
-            // Simplify: just use grad(dof(A)) . grad(tf(A)) with axisymmetric weighting.
-            // This misses the 1/r^2 term though.
-            // 
-            // For correctness, let's implement the proper form:
+            // Axisymmetric magnetostatic weak form for A_phi:
             // integral( nu * (r * grad(A).grad(tf) + A*tf/r) ) = integral( J * r * tf )
-            // where we absorb 2*pi into both sides (it cancels).
-            
             magnetostatic += integral(domain, nu * (x * grad(dof(A)) * grad(tf(A)) + dof(A) * tf(A) / x));
             magnetostatic += integral(domain, -J * x * tf(A));
         } else {
@@ -104,5 +81,40 @@ public:
     void Save() override {
         int order = config["simulation"].value("order", 1);
         A.write(domain, "results_magnetostatic_A.pos", order);
+
+        // Compute statistics
+        expression A_expr = A;
+        std::cout << "\n=== A Statistics ===" << std::endl;
+        std::cout << "  A min:     " << A_expr.min(domain, 5)[0] << " Wb/m" << std::endl;
+        std::cout << "  A max:     " << A_expr.max(domain, 5)[0] << " Wb/m" << std::endl;
+        std::cout << "  A L2 norm: " << norm(A).integrate(domain, 5) << std::endl;
+
+        // Compute B-field statistics
+        expression B_field;
+        if (type == SolverType::Axisymmetric) {
+            // For axisymmetric A_phi (scalar field), B = curl(A_phi * e_phi)
+            // In 2D (r,z) coordinates: B_r = -dA/dz, B_z = (1/r)*d(rA)/dr = dA/dr + A/r
+            field x("x"); // r coordinate
+            expression gradA = grad(A);
+            expression dA_dr = comp(0, gradA);  // dA/dr component
+            expression dA_dz = comp(1, gradA);  // dA/dz component
+
+            expression B_r = -dA_dz;
+            // Protect against division by zero at r=0 axis
+            // Use ifpositive to avoid r=0 singularity
+            expression B_z = dA_dr + ifpositive(x - 1e-10, A/x, 0.0);
+
+            B_field = sqrt(B_r*B_r + B_z*B_z);
+        } else {
+            // For planar A_z (scalar field out of plane), use curl directly
+            // B = curl(A_z * e_z) = curl in xy-plane
+            B_field = norm(curl(A));
+        }
+
+        std::cout << "\n=== B-field Statistics ===" << std::endl;
+        double B_max_val = B_field.max(domain, 5)[0];
+        std::cout << "  B_max: " << B_max_val << " T (" << B_max_val*1000.0 << " mT)" << std::endl;
+        // Note: B_avg requires integration over volume which is more complex in sparselizard
+        // For axisymmetric: need to integrate B * r over domain, then divide by volume
     }
 };

@@ -66,5 +66,19 @@ public:
     void Save() override {
         int order = config["simulation"].value("order", 1);
         v.write(domain, "results_electrostatic_v.pos", order);
+
+        // Compute statistics
+        expression v_expr = v;
+        std::cout << "\n=== V Statistics ===" << std::endl;
+        std::cout << "  V min:     " << v_expr.min(domain, 5)[0] << " V" << std::endl;
+        std::cout << "  V max:     " << v_expr.max(domain, 5)[0] << " V" << std::endl;
+
+        // Compute E-field: E = -grad(V)
+        expression gradV = grad(v);
+        expression E_expr = norm(gradV);
+
+        std::cout << "\n=== E-field Statistics ===" << std::endl;
+        double E_max_val = E_expr.max(domain, 5)[0];
+        std::cout << "  E_max: " << E_max_val << " V/m (" << E_max_val/1000.0 << " kV/m)" << std::endl;
     }
 };
